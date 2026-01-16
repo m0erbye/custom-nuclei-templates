@@ -1,0 +1,22 @@
+# Logs
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Nuclei output
+*.txt
+results/
+output/
+
+# Test files
+test-targets.txt
+targets.txt

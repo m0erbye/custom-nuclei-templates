@@ -1,0 +1,121 @@
+id: session-fixation-detection
+
+info:
+  name: Session Fixation Vulnerability Detection
+  author: m0erbye
+  severity: medium
+  description: |
+    Detects session fixation vulnerabilities where applications accept
+    session identifiers from users without regenerating them after authentication.
+  reference:
+    - https://owasp.org/www-community/attacks/Session_fixation
+    - https://cwe.mitre.org/data/definitions/384.html
+  tags: session,fixation,authentication,cookie
+  metadata:
+    max-request: 10
+
+http:
+  - raw:
+      # Test 1: Pre-set session cookie before login
+      - |
+        GET /login HTTP/1.1
+        Host: {{Hostname}}
+        Cookie: PHPSESSID=attacker_controlled_session_id_12345
+
+      # Test 2: Check if session persists after login (follow-up)
+      - |
+        POST /login HTTP/1.1
+        Host: {{Hostname}}
+        Cookie: PHPSESSID=attacker_controlled_session_id_12345
+        Content-Type: application/x-www-form-urlencoded
+        
+        username={{username}}&password={{password}}
+
+      # Test 3: Session ID in URL parameter
+      - |
+        GET /login?PHPSESSID=attacker_controlled_session_id_12345 HTTP/1.1
+        Host: {{Hostname}}
+
+      # Test 4: JSESSIONID (Java)
+      - |
+        GET /login HTTP/1.1
+        Host: {{Hostname}}
+        Cookie: JSESSIONID=attacker_controlled_java_session_12345
+
+      # Test 5: ASP.NET_SessionId
+      - |
+        GET /login HTTP/1.1
+        Host: {{Hostname}}
+        Cookie: ASP.NET_SessionId=attacker_controlled_aspnet_session_12345
+
+      # Test 6: Custom session cookie
+      - |
+        GET /login HTTP/1.1
+        Host: {{Hostname}}
+        Cookie: session=attacker_controlled_custom_session_12345; sessionid=attacker_controlled_session_12345
+
+    payloads:
+      username:
+        - 'test'
+        - 'demo'
+        - 'admin'
+        - 'user'
+
+      password:
+        - 'test'
+        - 'demo'
+        - 'password'
+        - 'admin'
+
+    attack: pitchfork
+    
+    cookie-reuse: true
+    
+    matchers-condition: or
+    matchers:
+      - type: dsl
+        name: session_cookie_unchanged
+        dsl:
+          - 'contains(set_cookie, "attacker_controlled")'
+          - 'status_code == 200 || status_code == 302'
+        condition: and
+
+      - type: word
+        name: session_accepted
+        part: header
+        words:
+          - 'Set-Cookie: PHPSESSID=attacker_controlled_session_id_12345'
+          - 'Set-Cookie: JSESSIONID=attacker_controlled_java_session_12345'
+          - 'Set-Cookie: ASP.NET_SessionId=attacker_controlled_aspnet_session_12345'
+          - 'Set-Cookie: session=attacker_controlled_custom_session_12345'
+        condition: or
+
+      - type: dsl
+        name: session_not_regenerated
+        dsl:
+          - '!contains(all_headers, "Set-Cookie")'
+          - 'status_code == 200 || status_code == 302'
+          - 'contains(body, "Welcome") || contains(body, "Dashboard") || contains(body, "Logged in")'
+        condition: and
+
+      - type: regex
+        name: session_in_url
+        part: header
+        regex:
+          - 'Location:.*PHPSESSID=attacker_controlled'
+          - 'Location:.*JSESSIONID=attacker_controlled'
+          - 'Location:.*session=attacker_controlled'
+        condition: or
+
+    extractors:
+      - type: kval
+        kval:
+          - Set_Cookie
+          - Location
+
+      - type: regex
+        part: header
+        group: 1
+        regex:
+          - 'Set-Cookie: ([^;]+)'
+          - 'Location: ([^\r\n]+)'
